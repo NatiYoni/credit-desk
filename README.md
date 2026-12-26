@@ -68,25 +68,32 @@ were told, what MySQL has and what the wallet paid.
 
 | What was done | Requests | Failed on the first try | Lost | Paid twice | Notes |
 |---|---|---|---|---|---|
-| Restart every API pod, one after another | 725 | none | 0 | 0 | |
-| Release a version that can’t reach the database | 847 | none | 0 | 0 | 2 of 2 old pods kept serving. The new one never became ready. |
-| Kill one API process (kill -9) | 347 | none | 0 | 0 | Two pods were ready again 2 s after Kubernetes noticed. |
-| Kill both workers in the middle of payments, twice, with a slow wallet that loses 30% of its answers | 1858 | none | 0 | 0 | The wallet was asked again for 27 credits it had already paid. |
-| Kill MySQL (kill -9) | 856 | 594 x 503 | 0 | 0 | MySQL was back after 15 s. API and worker restarts: 0. |
-| Empty a node for maintenance | 524 | none | 0 | 0 | 2 pods moved to other nodes. |
+| Restart every API pod, one after another | 796 | none | 0 | 0 | |
+| Release a version that can’t reach the database | 866 | none | 0 | 0 | 2 of 2 old pods kept serving. The new one never became ready. |
+| Kill one API process (kill -9) | 344 | 1 x 502 | 0 | 0 | Two pods were ready again 2 s after Kubernetes noticed. |
+| Kill both workers in the middle of payments, twice, with a slow wallet that loses 30% of its answers | 1741 | none | 0 | 0 | The wallet was asked again for 20 credits it had already paid. |
+| Kill MySQL (kill -9) | 574 | 257 x 503 | 0 | 0 | MySQL was back after 8 s. API and worker restarts: 0. |
+| Empty a node for maintenance | 590 | none | 0 | 0 | 2 pods moved to other nodes. |
+| Thirty people reload the list without a pause for 90 seconds | 3750 | none | 0 | 0 | Went from 2 to 6 API pods. |
 
-The failed requests during the MySQL drill are honest `503` answers. The page keeps the same key when you press the button
-again, so those requests also ended as one credit each. Results from one run on one machine with 4 CPUs, on 26 December 2026.
+The `503` answers are honest: the service says it can't save the credit now. The `502` was a request inside the API process
+when it was killed. The caller asked again with the same key, as the page does when you press the button again, so each of
+those requests also ended as one credit. All rows are from [one CI run](https://github.com/NatiYoni/credit-desk/actions/runs/51916590842)
+on 26 December 2026.
 
 ![Grafana dashboard during the drills](docs/dashboard.png)
 
-## Two bugs this found
+## Three bugs this found
 
 - **Approvals at the same moment failed.** With 40 at once, most answered 500. `INSERT IGNORE` takes a shared lock on a row
   that exists, so two transactions could both hold one and both wait for the exclusive lock. MySQL recorded 72 deadlocks in
   that one test. The fix is one statement, in `spendBudget` in [`src/credits.ts`](src/credits.ts).
 - **The migration job could fail on a healthy cluster.** It connected in the first moments of the pod's life, before the
-  network policy that lets it through was in force. Now it keeps trying for a minute.
+  network policy that lets it through was in force. Now it keeps trying for a minute, and the Job then starts a new pod.
+  CI needed that second pod.
+- **MySQL started without TLS, on the CI machine only.** That machine has an AppArmor profile for its own MySQL. It also
+  applied inside the cluster and hid the certificates. MySQL still reported ready, but the service refused to connect
+  without TLS, so the release stopped.
 
 ## Run it
 
