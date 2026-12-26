@@ -60,6 +60,21 @@ describe('R6: every approved credit is paid once', () => {
     const { history } = await service.credits.get(id);
     expect(history.filter((h) => h.action === 'paid')).toHaveLength(1);
   });
+
+  it('when a late failure arrives, it doesn’t take the row from the worker that has it now', async () => {
+    const { id } = (await service.ask('hana', 100)).body.credit;
+    service.setFaults({ delayMs: 400, forceStatus: 500 });
+    const late = service.createWorker({ leaseMs: 100 }, 10_000).runOnce();
+    await sleep(200);
+    service.setFaults({ delayMs: 800 });
+    const current = service.createWorker({}, 10_000).runOnce();
+    await late;
+    await sleep(50);
+    // Without the check on `attempts`, the late result makes the row due again while it is being paid.
+    expect(await service.worker.runOnce()).toBe(0);
+    await current;
+    expect(await statusOf(id)).toBe('paid');
+  });
 });
 
 describe('R7: attempts are limited', () => {
