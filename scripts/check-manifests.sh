@@ -3,10 +3,31 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+schemas=$(mktemp -d)
+trap 'rm -rf "$schemas"' EXIT
+
+# The schemas come from GitHub, which sometimes drops a connection. Only that is tried again. An invalid file fails at once.
+validate() {
+  local attempt output
+  for attempt in 1 2 3 4; do
+    # ExternalSecret is a custom resource. Its schema isn't in the Kubernetes set.
+    if output=$(kubeconform -strict -summary -cache "$schemas" -kubernetes-version 1.34.0 \
+      -skip ExternalSecret,CustomResourceDefinition <<<"$1" 2>&1); then
+      echo "$output"
+      return
+    fi
+    if [[ $output != *'failed downloading schema'* || $output != *'Invalid: 0'* || $attempt == 4 ]]; then break; fi
+    echo "Some schemas didn't download. Trying again in $((attempt * 5)) seconds."
+    sleep $((attempt * 5))
+  done
+  echo "$output"
+  return 1
+}
+
 for overlay in k8s/local/{infra,migrate,app,monitoring,metrics-server} k8s/aws/{migrate,app}; do
   echo "$overlay"
-  # ExternalSecret is a custom resource. Its schema isn't in the Kubernetes set.
-  kubectl kustomize "$overlay" | kubeconform -strict -summary -kubernetes-version 1.34.0 -skip ExternalSecret,CustomResourceDefinition
+  manifests=$(kubectl kustomize "$overlay")
+  validate "$manifests"
 done
 
 promtool() {
