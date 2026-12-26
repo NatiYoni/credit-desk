@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Actions are pinned to a commit, because a tag can be moved to other code.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm run lint
+      - run: npm run typecheck
+      # Unit, integration and hardening tests, against a real MySQL in Docker.
+      - run: npm run test:all
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker build -t credit-desk:ci .
+      - name: No known serious vulnerability that has a fix
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.77.0 \
+            image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress credit-desk:ci
+      - name: The local stand-ins are not in the image
+        run: |
+          docker create --name check credit-desk:ci
+          docker export check | tar -t > files.txt
+          grep -q '^app/dist/api.js$' files.txt
+          ! grep -E '^app/(dist-dev|dev|test|prototype)/' files.txt
+
+  manifests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: go install github.com/yannh/kubeconform/cmd/kubeconform@v0.8.0
+      - run: PATH="$PATH:$(go env GOPATH)/bin" make manifests
+
+  terraform:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with: { terraform_version: 1.17.3, terraform_wrapper: false }
+      - run: make terraform
+
+  # A real three-node cluster in Docker: deploy, use it, then break it.
+  cluster:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [test, manifests]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24 }
+      - run: go install sigs.k8s.io/kind@v0.33.0 && echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - run: make cluster
+      - run: make deploy
+      - run: make smoke
+      - run: make drills
+      - name: What the cluster looked like
+        if: failure()
+        run: |
+          kubectl get pods -A -o wide
+          kubectl -n credit-desk get events --sort-by=.lastTimestamp | tail -40
+          kubectl -n credit-desk logs -l app.kubernetes.io/part-of=credit-desk --tail=40 --prefix || true
+          kubectl -n credit-desk logs -l 'app.kubernetes.io/name in (api, worker)' --tail=40 --prefix || true
