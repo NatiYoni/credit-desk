@@ -1,0 +1,9 @@
+# Never run on AWS. See ../README.md.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: credit-desk
+resources: [../../base/migrate, network.yaml, secrets.yaml]
+configMapGenerator:
+  - name: migrate-config
+    behavior: merge
+    literals: [DB_HOST=RDS_ENDPOINT]

@@ -1,0 +1,26 @@
+# Never run on AWS. See ../README.md.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: credit-desk
+resources: [../../base/app, ingress.yaml, network.yaml, secrets.yaml]
+configMapGenerator:
+  - name: credit-desk-config
+    behavior: merge
+    literals:
+      - DB_HOST=RDS_ENDPOINT
+      - TOKEN_ISSUER=https://IDENTITY_PROVIDER
+      - TOKEN_AUDIENCE=credit-desk
+      - TOKEN_JWKS_URL=https://IDENTITY_PROVIDER/.well-known/jwks.json
+      - WALLET_URL=https://WALLET_HOST
+patches:
+  # Two availability zones, and a pod in each. Losing a zone then leaves one serving.
+  - target: { kind: Deployment, name: api }
+    patch: |
+      - op: add
+        path: /spec/template/spec/topologySpreadConstraints/-
+        value:
+          maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector: { matchLabels: { app.kubernetes.io/name: api } }
+          matchLabelKeys: [pod-template-hash]
