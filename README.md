@@ -98,6 +98,10 @@ make cluster deploy     # about 5 minutes the first time
 make smoke              # walks through the whole flow
 ```
 
+If the migration says `Server does not support secure connection`, MySQL is probably installed on your machine as well, and
+its AppArmor profile also applies inside kind. `sudo apparmor_parser -R /etc/apparmor.d/usr.sbin.mysqld` removes it until
+the next restart.
+
 Then open http://localhost:8080. Sign in as `hana` to ask for a credit, and as `sara` to approve it. Grafana is at
 http://localhost:3030. `make clean` removes everything.
 
