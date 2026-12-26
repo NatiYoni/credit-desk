@@ -73,6 +73,11 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 24 }
       - run: go install sigs.k8s.io/kind@v0.33.0 && echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      # The runner has MySQL installed, with an AppArmor profile for /usr/sbin/mysqld. Containers in kind have no
+      # profile of their own, so that one would apply to the MySQL in the cluster and hide its certificates from it.
+      - name: Remove the host's profile for mysqld
+        run: |
+          if sudo aa-status | grep mysqld; then sudo apparmor_parser -R /etc/apparmor.d/usr.sbin.mysqld; fi
       - run: make cluster
       - run: make deploy
       - run: make smoke
@@ -82,5 +87,4 @@ jobs:
         run: |
           kubectl get pods -A -o wide
           kubectl -n credit-desk get events --sort-by=.lastTimestamp | tail -40
-          kubectl -n credit-desk logs -l app.kubernetes.io/part-of=credit-desk --tail=40 --prefix || true
-          kubectl -n credit-desk logs -l 'app.kubernetes.io/name in (api, worker)' --tail=40 --prefix || true
+          kubectl -n credit-desk logs -l 'app.kubernetes.io/name in (mysql, migrate, api, worker)' --tail=60 --prefix || true
