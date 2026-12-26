@@ -1,0 +1,48 @@
+# promtool test rules k8s/local/monitoring/alerts.test.yml
+rule_files: [alerts.yml]
+evaluation_interval: 15s
+tests:
+  - name: a growing backlog pages, using the worst pod
+    interval: 15s
+    input_series:
+      - { series: 'credit_desk_outbox_oldest_seconds{pod="worker-1"}', values: "0+15x40" }
+      - { series: 'credit_desk_outbox_oldest_seconds{pod="worker-2"}', values: "0x40" }
+    alert_rule_test:
+      - { eval_time: 2m, alertname: PaymentsFallingBehind, exp_alerts: [] }
+      - eval_time: 5m
+        alertname: PaymentsFallingBehind
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: "An approved credit has waited 5m 0s to be paid."
+              runbook: docs/runbook.md#paymentsfallingbehind
+
+  - name: one dead worker is fine, no workers pages
+    interval: 15s
+    input_series:
+      - { series: 'up{app="worker", pod="worker-1"}', values: "0x40" }
+      - { series: 'up{app="worker", pod="worker-2"}', values: "1x12 0x28" }
+    alert_rule_test:
+      - { eval_time: 3m, alertname: NoPaymentWorker, exp_alerts: [] }
+      - eval_time: 5m
+        alertname: NoPaymentWorker
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: "No payment worker is running."
+              runbook: docs/runbook.md#nopaymentworker
+
+  - name: 1% errors is fine, 10% pages
+    interval: 15s
+    input_series:
+      - { series: 'http_request_duration_seconds_count{app="api", status="200"}', values: "0+99x40 4050+90x40" }
+      - { series: 'http_request_duration_seconds_count{app="api", status="503"}', values: "0+1x40 50+10x40" }
+    alert_rule_test:
+      - { eval_time: 10m, alertname: ApiErrors, exp_alerts: [] }
+      - eval_time: 20m
+        alertname: ApiErrors
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: "10% of API requests fail."
+              runbook: docs/runbook.md#apierrors

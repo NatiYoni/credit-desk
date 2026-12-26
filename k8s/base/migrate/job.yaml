@@ -1,0 +1,54 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: migrate }
+automountServiceAccountToken: false
+---
+# Runs before each release (scripts/deploy.sh). The only pod with a database user that can change the schema.
+apiVersion: batch/v1
+kind: Job
+metadata: { name: migrate }
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 300
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: migrate }
+    spec:
+      serviceAccountName: migrate
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: migrate
+          image: credit-desk
+          args: ["dist/migrate.js"]
+          envFrom:
+            - configMapRef: { name: migrate-config }
+          env:
+            - { name: DB_USER_FILE, value: /secrets/admin/username }
+            - { name: DB_CA_FILE, value: /certs/ca.pem }
+            - { name: DB_PASSWORD_FILE, value: /secrets/admin/password }
+            - { name: APP_DB_PASSWORD_FILE, value: /secrets/db/password }
+          volumeMounts:
+            - { name: db-ca, mountPath: /certs, readOnly: true }
+            - { name: admin, mountPath: /secrets/admin, readOnly: true }
+            - { name: db, mountPath: /secrets/db, readOnly: true }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 256Mi }
+      volumes:
+        - name: db-ca
+          configMap: { name: credit-desk-db-ca }
+        - name: admin
+          secret: { secretName: credit-desk-db-admin, defaultMode: 0440 }
+        - name: db
+          secret: { secretName: credit-desk-db, defaultMode: 0440 }

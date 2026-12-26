@@ -1,0 +1,54 @@
+groups:
+  - name: credit-desk
+    rules:
+      # Pages when customers wait, whatever the cause: no workers, a slow wallet or a full queue.
+      - alert: PaymentsFallingBehind
+        expr: max(credit_desk_outbox_oldest_seconds) > 120
+        for: 1m
+        labels: { severity: page }
+        annotations:
+          summary: "An approved credit has waited {{ $value | humanizeDuration }} to be paid."
+          runbook: docs/runbook.md#paymentsfallingbehind
+
+      # The alert above needs a worker to report the number. This one covers there being none.
+      - alert: NoPaymentWorker
+        expr: absent(up{app="worker"} == 1)
+        for: 1m
+        labels: { severity: page }
+        annotations:
+          summary: "No payment worker is running."
+          runbook: docs/runbook.md#nopaymentworker
+
+      - alert: ApiErrors
+        expr: |
+          sum(rate(http_request_duration_seconds_count{app="api", status=~"5.."}[5m]))
+            / sum(rate(http_request_duration_seconds_count{app="api"}[5m])) > 0.02
+        for: 2m
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of API requests fail."
+          runbook: docs/runbook.md#apierrors
+
+      - alert: ApiDown
+        expr: absent(up{app="api"} == 1)
+        for: 1m
+        labels: { severity: page }
+        annotations:
+          summary: "No API pod is answering."
+          runbook: docs/runbook.md#apidown
+
+      - alert: PaymentFailed
+        expr: max(credit_desk_credits_failed) > 0
+        for: 1m
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $value }} credits ran out of payment attempts and need a person."
+          runbook: docs/runbook.md#paymentfailed
+
+      - alert: BudgetNearlySpent
+        expr: max(credit_desk_budget_used_ratio) > 0.9
+        for: 1m
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of today's budget is spent."
+          runbook: docs/runbook.md#budgetnearlyspent

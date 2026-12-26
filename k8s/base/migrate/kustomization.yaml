@@ -1,0 +1,11 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+labels:
+  - pairs: { app.kubernetes.io/part-of: credit-desk }
+resources: [job.yaml]
+configMapGenerator:
+  - name: migrate-config
+    literals:
+      - DB_PORT=3306
+      - DB_NAME=credit_desk
+      - APP_DB_USER=credit_app

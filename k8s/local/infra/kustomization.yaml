@@ -1,0 +1,10 @@
+# What a company already has around a service: a namespace, a database, sign-in and a wallet.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: credit-desk
+labels:
+  - pairs: { app.kubernetes.io/part-of: credit-desk }
+resources:
+  - namespace.yaml
+  - mysql.yaml
+  - standins.yaml

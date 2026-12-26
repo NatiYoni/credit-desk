@@ -1,0 +1,86 @@
+# One MySQL pod with a disk, for the local cluster. It has no replica and no backup. On AWS this would be RDS.
+apiVersion: v1
+kind: Service
+metadata: { name: mysql }
+spec:
+  clusterIP: None
+  selector: { app.kubernetes.io/name: mysql }
+  ports: [{ name: mysql, port: 3306 }]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: { name: mysql }
+spec:
+  serviceName: mysql
+  replicas: 1
+  selector: { matchLabels: { app.kubernetes.io/name: mysql } }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: mysql }
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: mysql
+          image: mysql:8.4.13
+          args:
+            - --ssl-ca=/certs/ca.pem
+            - --ssl-cert=/certs/server.pem
+            - --ssl-key=/certs/server-key.pem
+            - --require-secure-transport=ON
+          env:
+            - { name: MYSQL_DATABASE, value: credit_desk }
+            - { name: MYSQL_ROOT_PASSWORD_FILE, value: /secrets/password }
+          ports: [{ name: mysql, containerPort: 3306 }]
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/mysql }
+            - { name: run, mountPath: /var/run/mysqld }
+            - { name: tmp, mountPath: /tmp }
+            - { name: certs, mountPath: /certs, readOnly: true }
+            - { name: admin, mountPath: /secrets, readOnly: true }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 250m, memory: 512Mi }
+            limits: { memory: 1Gi }
+          # Over TCP, because the first start runs a temporary server that listens only on a socket.
+          startupProbe:
+            exec: { command: [mysqladmin, ping, -h127.0.0.1] }
+            periodSeconds: 2
+            failureThreshold: 90
+          readinessProbe:
+            exec: { command: [mysqladmin, ping, -h127.0.0.1] }
+            periodSeconds: 5
+      volumes:
+        - { name: run, emptyDir: {} }
+        - { name: tmp, emptyDir: {} }
+        - name: certs
+          secret: { secretName: mysql-certs, defaultMode: 0440 }
+        - name: admin
+          secret: { secretName: credit-desk-db-admin, defaultMode: 0440 }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 2Gi } }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: mysql }
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: mysql } }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - { key: app.kubernetes.io/name, operator: In, values: [api, worker, migrate] }
+      ports: [{ protocol: TCP, port: 3306 }]
