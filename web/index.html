@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Credit Desk</title>
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="preload" href="/atkinson.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header class="top">
+      <p class="name">Credit Desk</p>
+      <p class="person"><span id="person"></span> <a href="/sign-out">Sign out</a></p>
+    </header>
+
+    <main>
+      <section class="ask" id="ask" hidden aria-labelledby="ask-title">
+        <h1 id="ask-title">Give a credit</h1>
+        <form id="form" novalidate>
+          <label for="customer">Customer ID</label>
+          <input id="customer" name="customerId" autocomplete="off" spellcheck="false" maxlength="64" required />
+
+          <label for="amount">Amount in dollars</label>
+          <input id="amount" name="amount" inputmode="decimal" autocomplete="off" aria-describedby="amount-help" required />
+          <p class="help" id="amount-help"></p>
+
+          <label for="reason">Reason</label>
+          <textarea id="reason" name="reason" rows="3" maxlength="500" aria-describedby="reason-help" required></textarea>
+          <p class="help" id="reason-help">The team lead and the audit log see this. The customer doesn’t.</p>
+
+          <button type="submit" class="primary" id="send">Give credit</button>
+          <p class="note" id="form-note" role="status"></p>
+        </form>
+      </section>
+
+      <section class="credits" aria-labelledby="credits-title">
+        <div class="budget">
+          <label for="budget">Today’s budget</label>
+          <meter id="budget" min="0" max="1" high="0.8" value="0"></meter>
+          <p id="budget-text"></p>
+        </div>
+
+        <div class="credits-head">
+          <h2 id="credits-title">Credits</h2>
+          <fieldset class="filter">
+            <legend class="hidden">Show</legend>
+            <label><input type="radio" name="status" value="" checked />All</label>
+            <label><input type="radio" name="status" value="pending" />To decide</label>
+            <label><input type="radio" name="status" value="failed" />Failed</label>
+          </fieldset>
+        </div>
+        <p class="note" id="list-note" role="status">Loading credits…</p>
+        <ul id="list"></ul>
+      </section>
+    </main>
+  </body>
+</html>

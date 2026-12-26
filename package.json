@@ -1,0 +1,40 @@
+{
+  "name": "credit-desk",
+  "version": "0.1.0",
+  "private": true,
+  "description": "An internal support tool taken from a rough prototype to a service that runs on Kubernetes.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "build:dev": "tsc -p tsconfig.dev.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "test": "vitest run --project unit",
+    "test:all": "vitest run --coverage",
+    "prototype": "node prototype/server.js"
+  },
+  "dependencies": {
+    "@fastify/helmet": "13.2.1",
+    "@fastify/static": "11.0.0",
+    "fastify": "5.12.10",
+    "jose": "6.3.1",
+    "mysql2": "3.27.0",
+    "pino": "10.4.0",
+    "prom-client": "15.1.3",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.12",
+    "@testcontainers/mysql": "12.2.3",
+    "@types/node": "24.19.5",
+    "@vitest/coverage-v8": "5.1.2",
+    "testcontainers": "12.2.3",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  }
+}
